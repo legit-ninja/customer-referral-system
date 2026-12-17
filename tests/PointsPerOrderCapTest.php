@@ -47,6 +47,22 @@ class PointsPerOrderCapTest extends TestCase {
         $this->assertStringContainsString('data-max-points="500"', $html);
     }
 
+    public function test_cart_field_max_is_the_lowest_of_balance_cart_and_saved_cap() {
+        update_option('intersoccer_max_credits_per_order', 250);
+
+        update_user_meta(15, 'intersoccer_points_balance', 2000);
+        $this->setCart(2000);
+        $this->assertPointsFieldMax('250');
+
+        update_user_meta(15, 'intersoccer_points_balance', 80);
+        $this->setCart(400);
+        $this->assertPointsFieldMax('80');
+
+        update_user_meta(15, 'intersoccer_points_balance', 800);
+        $this->setCart(120.9);
+        $this->assertPointsFieldMax('120');
+    }
+
     public function test_update_points_session_clamps_the_posted_amount() {
         $_POST['points_to_redeem'] = '800';
         $_POST['nonce'] = 'test';
@@ -186,6 +202,15 @@ class PointsPerOrderCapTest extends TestCase {
         $this->assertFalse(get_option('intersoccer_max_credits_per_order', false));
         $this->assertSame('done', get_option(InterSoccer_Referral_Eligibility::MAX_CREDITS_UPGRADE_OPTION));
         $this->assertSame(500, InterSoccer_Referral_Eligibility::max_credits_per_order());
+    }
+
+    private function assertPointsFieldMax($expected) {
+        ob_start();
+        $this->dashboard->add_points_redemption_field();
+        $html = ob_get_clean();
+
+        $this->assertStringContainsString('max="' . $expected . '"', $html);
+        $this->assertStringContainsString('data-max-points="' . $expected . '"', $html);
     }
 
     private function setCart($total) {
