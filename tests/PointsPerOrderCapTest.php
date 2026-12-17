@@ -105,6 +105,26 @@ class PointsPerOrderCapTest extends TestCase {
         $this->assertSame(-500, (int) WC()->cart->fees[0]['amount']);
     }
 
+    public function test_points_manager_apply_and_validate_clamp_the_session() {
+        global $mock_session;
+        $mock_session['intersoccer_points_to_redeem'] = 800;
+        $manager = new InterSoccer_Points_Manager();
+
+        $manager->apply_points_discount();
+
+        $this->assertSame(500, (int) $mock_session['intersoccer_points_to_redeem']);
+        $this->assertNotEmpty(WC()->cart->fees);
+        $this->assertSame('Points Discount', WC()->cart->fees[0]['name']);
+        $this->assertSame(-500, (int) WC()->cart->fees[0]['amount']);
+
+        $this->setCart(2000);
+        $mock_session['intersoccer_points_to_redeem'] = 800;
+        $manager->validate_points_redemption();
+
+        $this->assertSame(500, (int) $mock_session['intersoccer_points_to_redeem']);
+        $this->assertSame([], $GLOBALS['mock_wc_notices']);
+    }
+
     public function test_points_manager_can_redeem_and_max_honor_the_cap() {
         $manager = new InterSoccer_Points_Manager();
 
