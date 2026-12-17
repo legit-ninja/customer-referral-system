@@ -84,6 +84,12 @@ msgstr "Code anwenden"
 msgid "Use Loyalty Points"
 msgstr "Treuepunkte verwenden"
 
+msgid "Points to redeem:"
+msgstr "Einzulösende Punkte:"
+
+msgid "Apply"
+msgstr "Anwenden"
+
 #, php-format
 msgid "You have %s points available"
 msgstr "Sie haben %s Punkte verfügbar"

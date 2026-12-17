@@ -556,3 +556,11 @@ msgstr ""
 #, php-format
 msgid "Referral code %s is applied. Your discount appears in the order summary. Points are earned on what you pay, after discounts and credits."
 msgstr ""
+
+#: includes/class-admin-dashboard.php
+msgid "Points to redeem:"
+msgstr ""
+
+#: includes/class-admin-dashboard.php
+msgid "Apply"
+msgstr ""

@@ -37,6 +37,8 @@ class CheckoutCustomerI18nTest extends TestCase {
             'Referral code saved. You have ordered within the last %1$d months, so the first-time discount does not apply and %2$s does not earn points on this order.',
             'Referral code saved. The first-time discount is not available on this order.',
             'You can redeem at most %d points on one order.',
+            'Points to redeem:',
+            'Apply',
             'Referral code %s is applied. Your discount appears in the order summary. Points are earned on what you pay, after discounts and credits.',
             'Must be logged in.',
             'Session not available. Please refresh the page.',
@@ -129,6 +131,33 @@ class CheckoutCustomerI18nTest extends TestCase {
         foreach (self::checkout_customer_msgids() as $msgid) {
             $this->assertArrayHasKey($msgid, $map, "Missing msgid in $locale .po: $msgid");
             $this->assertNotSame('', trim($map[$msgid]), "Empty msgstr in $locale .po: $msgid");
+        }
+    }
+
+    public function test_points_field_labels_match_catalog_wording(): void {
+        $french = [
+            'Points to redeem:' => 'Points à utiliser :',
+            'Apply' => 'Appliquer',
+        ];
+        $german = [
+            'Points to redeem:' => 'Einzulösende Punkte:',
+            'Apply' => 'Anwenden',
+        ];
+        $locales = [
+            'fr' => $french,
+            'fr_CH' => $french,
+            'fr_FR' => $french,
+            'de' => $german,
+            'de_DE' => $german,
+            'de_CH' => $german,
+        ];
+
+        foreach ($locales as $locale => $expected) {
+            $map = $this->parse_po_translations(dirname(__DIR__) . '/languages/intersoccer-referral-' . $locale . '.po');
+            foreach ($expected as $msgid => $msgstr) {
+                $this->assertArrayHasKey($msgid, $map, "Missing msgid in $locale .po: $msgid");
+                $this->assertSame($msgstr, $map[$msgid], "Unexpected msgstr in $locale .po: $msgid");
+            }
         }
     }
 
