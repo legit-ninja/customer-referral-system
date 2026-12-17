@@ -1,6 +1,8 @@
 <?php
 // includes/class-admin-dashboard.php
 
+require_once dirname(__FILE__) . '/class-referral-eligibility.php';
+
 class InterSoccer_Referral_Admin_Dashboard {
 
     private $main_dashboard;
@@ -830,10 +832,12 @@ class InterSoccer_Referral_Admin_Dashboard {
             return;
         }
 
-        // Cap uses payable + the points fee already on the cart (1 point = 1 CHF).
-        $session_points = $this->get_session_points_to_redeem();
+        // Cap uses payable + the points fee already on the cart (1 point = 1 CHF),
+        // and the per-order points cap. The input max is the server cap.
+        $order_cap = InterSoccer_Referral_Eligibility::max_credits_per_order();
+        $session_points = min($this->get_session_points_to_redeem(), $order_cap);
         $cart_total = $this->get_points_cart_cap();
-        $max_redeemable = min($available_credits, (int) floor($cart_total));
+        $max_redeemable = min($available_credits, (int) floor($cart_total), $order_cap);
         
         // CHF per point (from admin settings, default 1.00)
         $credit_value = (float) get_option('intersoccer_credit_value', 1.00);
@@ -932,6 +936,19 @@ class InterSoccer_Referral_Admin_Dashboard {
             return;
         }
 
+        $order_cap = InterSoccer_Referral_Eligibility::max_credits_per_order();
+        if ($points_to_redeem > $order_cap) {
+            wc_add_notice(
+                sprintf(
+                    /* translators: %d: maximum points on one order */
+                    __('You can redeem at most %d points on one order.', 'intersoccer-referral'),
+                    $order_cap
+                ),
+                'error'
+            );
+            return;
+        }
+
         // Compare to payable + the points fee already on the cart (1 point = 1 CHF).
         // Do not use get_total('edit') alone — it is already reduced by the fee.
         $cart_cap = $this->get_points_cart_cap();
@@ -957,7 +974,9 @@ class InterSoccer_Referral_Admin_Dashboard {
             return;
         }
 
-        $points_to_redeem = isset($_POST['intersoccer_points_to_redeem']) ? intval($_POST['intersoccer_points_to_redeem']) : 0;
+        $points_to_redeem = InterSoccer_Referral_Eligibility::clamp_points(
+            isset($_POST['intersoccer_points_to_redeem']) ? intval($_POST['intersoccer_points_to_redeem']) : 0
+        );
 
         if ($points_to_redeem > 0) {
             if (is_object($order) && method_exists($order, 'update_meta_data')) {
@@ -1018,7 +1037,7 @@ class InterSoccer_Referral_Admin_Dashboard {
             return 0;
         }
 
-        return max(0, (int) $session->get('intersoccer_points_to_redeem', 0));
+        return InterSoccer_Referral_Eligibility::clamp_points($session->get('intersoccer_points_to_redeem', 0));
     }
 
     /**
@@ -1026,13 +1045,16 @@ class InterSoccer_Referral_Admin_Dashboard {
      *
      * @return float
      */
-    private function get_applied_points_fee_amount() {
-        if (!function_exists('WC') || !WC()->cart || !method_exists(WC()->cart, 'get_fees')) {
+    private function get_applied_points_fee_amount($cart = null) {
+        if ($cart === null && function_exists('WC')) {
+            $cart = WC()->cart;
+        }
+        if (!is_object($cart) || !method_exists($cart, 'get_fees')) {
             return 0.0;
         }
 
         $fee_label = __('Referral Credits Discount', 'intersoccer-referral');
-        foreach ((array) WC()->cart->get_fees() as $fee) {
+        foreach ((array) $cart->get_fees() as $fee) {
             if (!is_object($fee) || !isset($fee->name) || $fee->name !== $fee_label) {
                 continue;
             }
@@ -1052,22 +1074,25 @@ class InterSoccer_Referral_Admin_Dashboard {
      *
      * @return float
      */
-    private function get_points_cart_cap() {
+    private function get_points_cart_cap($cart = null) {
+        if ($cart === null && function_exists('WC')) {
+            $cart = WC()->cart;
+        }
         $payable = 0.0;
         $subtotal = 0.0;
-        if (function_exists('WC') && WC()->cart) {
-            if (method_exists(WC()->cart, 'get_total')) {
-                $payable = (float) WC()->cart->get_total('edit');
+        if (is_object($cart)) {
+            if (method_exists($cart, 'get_total')) {
+                $payable = (float) $cart->get_total('edit');
             }
-            if (method_exists(WC()->cart, 'get_subtotal')) {
-                $subtotal = (float) WC()->cart->get_subtotal();
+            if (method_exists($cart, 'get_subtotal')) {
+                $subtotal = (float) $cart->get_subtotal();
             }
         }
         if ($payable <= 0 && $subtotal > 0) {
             $payable = $subtotal;
         }
 
-        return max(0, $payable + $this->get_applied_points_fee_amount());
+        return max(0, $payable + $this->get_applied_points_fee_amount($cart));
     }
 
     /**
@@ -1117,17 +1142,17 @@ class InterSoccer_Referral_Admin_Dashboard {
 
         $from_fee = $this->get_referral_credits_discount_points_from_order($order);
         if ($from_fee > 0) {
-            return $from_fee;
+            return InterSoccer_Referral_Eligibility::clamp_points($from_fee);
         }
 
         $from_meta = (int) $order->get_meta('_intersoccer_points_redeemed', true);
         if ($from_meta > 0) {
-            return $from_meta;
+            return InterSoccer_Referral_Eligibility::clamp_points($from_meta);
         }
 
         $session = $this->get_wc_session();
         if ($session) {
-            return (int) $session->get('intersoccer_points_to_redeem', 0);
+            return InterSoccer_Referral_Eligibility::clamp_points($session->get('intersoccer_points_to_redeem', 0));
         }
 
         return 0;
@@ -1294,8 +1319,7 @@ class InterSoccer_Referral_Admin_Dashboard {
         intersoccer_referral_log("Checking referral bonus: code=$referral_code, coach_id=$referral_coach_id");
 
         if ($referral_code && $referral_coach_id && !$this->referral_reward_already_recorded($order_id)) {
-            // Same first-order rule as the commission manager. Do not treat the
-            // newest completed order as the only completed order.
+            // Same eligibility window as the commission manager.
             $is_first_completed_order = class_exists('InterSoccer_Commission_Manager')
                 && InterSoccer_Commission_Manager::is_customer_first_completed_order(
                     (int) $order->get_customer_id(),
@@ -1464,8 +1488,13 @@ class InterSoccer_Referral_Admin_Dashboard {
 
         $cart_cap = $this->get_points_cart_cap();
 
-        // Limit to available points AND cart cap (payable + points fee already applied)
-        $points_to_redeem = (int) min($points_to_redeem, (int) $available_points, (int) floor($cart_cap));
+        // Limit to available points, the cart, and the per-order cap. Ignore a higher posted amount.
+        $points_to_redeem = (int) min(
+            $points_to_redeem,
+            (int) $available_points,
+            (int) floor($cart_cap),
+            InterSoccer_Referral_Eligibility::max_credits_per_order()
+        );
 
         // Update session
         WC()->session->set('intersoccer_points_to_redeem', $points_to_redeem);
@@ -1707,7 +1736,11 @@ class InterSoccer_Referral_Admin_Dashboard {
         // Apply referral code discount only for first purchase
         $referral_code = $session->get('intersoccer_applied_referral_code');
         $current_user_id = get_current_user_id();
-        $eligible_for_discount = $this->customer_is_eligible_for_first_order_discount($current_user_id);
+        $eligible_for_discount = false;
+        if ($referral_code) {
+            $discount_eligibility = $this->first_order_discount_eligibility($current_user_id);
+            $eligible_for_discount = !empty($discount_eligibility['eligible']);
+        }
 
         if ($referral_code && $eligible_for_discount) {
             $cart_subtotal = method_exists($cart, 'get_subtotal') ? (float) $cart->get_subtotal() : 0;
@@ -1730,8 +1763,11 @@ class InterSoccer_Referral_Admin_Dashboard {
             intersoccer_referral_log("InterSoccer Referral: Skipping referral discount - user=$current_user_id, code=$referral_code, eligible=" . ($eligible_for_discount ? 'yes' : 'no'));
         }
 
-        // Apply points discount
-        $points_to_redeem = $this->get_session_points_to_redeem();
+        // Apply points discount. The posted session value is clamped here; the cart
+        // does not trust it. This also covers Blocks and express checkout, which
+        // reach this fee through is_points_discount_context().
+        $raw_points = max(0, (int) $session->get('intersoccer_points_to_redeem', 0));
+        $points_to_redeem = InterSoccer_Referral_Eligibility::clamp_points($raw_points);
         $is_checkout_context = $this->is_points_discount_context();
 
         $user_id = (int) get_current_user_id();
@@ -1740,10 +1776,11 @@ class InterSoccer_Referral_Admin_Dashboard {
             if ($user_id > 0 && class_exists('InterSoccer_Points_Manager')) {
                 $balance = max(0, (int) InterSoccer_Points_Manager::get_instance()->get_points_balance($user_id));
             }
-            if ($points_to_redeem > $balance) {
-                $points_to_redeem = $balance;
-                $session->set('intersoccer_points_to_redeem', $points_to_redeem);
-            }
+            $cart_cap = (int) floor($this->get_points_cart_cap($cart));
+            $points_to_redeem = (int) min($points_to_redeem, $balance, $cart_cap);
+        }
+        if ($points_to_redeem !== $raw_points) {
+            $session->set('intersoccer_points_to_redeem', $points_to_redeem);
         }
 
         if ($is_checkout_context && $points_to_redeem > 0) {
@@ -1757,35 +1794,72 @@ class InterSoccer_Referral_Admin_Dashboard {
         }
     }
 
+    /**
+     * First-order discount uses the shared eligibility window, not "never ordered".
+     *
+     * The consumed user-meta flag is still written when an order succeeds. It is
+     * not a permanent lock: a later order outside the window is eligible again.
+     *
+     * @param int $user_id
+     * @return bool
+     */
     private function customer_is_eligible_for_first_order_discount($user_id) {
+        $eligibility = $this->first_order_discount_eligibility($user_id);
+
+        return !empty($eligibility['eligible']);
+    }
+
+    /**
+     * @param int $user_id
+     * @return array{eligible:bool,reason:string,lookback_months:int}
+     */
+    private function first_order_discount_eligibility($user_id) {
+        $lookback_months = (int) get_option('intersoccer_referral_eligibility_months', InterSoccer_Referral_Eligibility::DEFAULT_LOOKBACK_MONTHS);
         if (empty($user_id) || !is_user_logged_in()) {
-            return false;
+            return [
+                'eligible' => false,
+                'reason' => 'not_logged_in',
+                'lookback_months' => $lookback_months,
+            ];
         }
 
-        $consumed = get_user_meta($user_id, 'intersoccer_first_order_discount_consumed', true);
-        if (!empty($consumed)) {
-            return false;
+        $email = InterSoccer_Referral_Eligibility::email_for_customer((int) $user_id);
+
+        return InterSoccer_Referral_Eligibility::evaluate((int) $user_id, 0, $email);
+    }
+
+    /**
+     * Checkout copy when the window blocks the first-time discount.
+     *
+     * The same window blocks referral credit, so this must not promise it.
+     *
+     * @param string $name
+     * @param int    $lookback_months
+     * @param bool   $for_coach
+     * @param string $reason
+     * @return string
+     */
+    private function referral_code_saved_without_discount_message($name, $lookback_months, $for_coach, $reason) {
+        $lookback_months = max(0, (int) $lookback_months);
+        if ($reason === 'recent_purchase') {
+            if ($for_coach) {
+                return sprintf(
+                    /* translators: 1: number of months, 2: coach name */
+                    __('Referral code saved. You have ordered within the last %1$d months, so the first-time discount does not apply and coach %2$s does not receive credit on this order.', 'intersoccer-referral'),
+                    $lookback_months,
+                    $name
+                );
+            }
+
+            return sprintf(
+                /* translators: 1: number of months, 2: friend's name */
+                __('Referral code saved. You have ordered within the last %1$d months, so the first-time discount does not apply and %2$s does not earn points on this order.', 'intersoccer-referral'),
+                $lookback_months,
+                $name
+            );
         }
 
-        if (!function_exists('wc_get_orders')) {
-            return true;
-        }
-
-        $orders = wc_get_orders([
-            'customer' => $user_id,
-            'status' => [
-                'wc-processing',
-                'processing',
-                'wc-completed',
-                'completed',
-                'wc-on-hold',
-                'on-hold',
-            ],
-            'limit' => 1,
-            'return' => 'ids',
-        ]);
-
-        return empty($orders);
+        return __('Referral code saved. The first-time discount is not available on this order.', 'intersoccer-referral');
     }
 
     /**
@@ -1922,7 +1996,7 @@ class InterSoccer_Referral_Admin_Dashboard {
             return;
         }
 
-        $points_to_redeem = (int) $session->get('intersoccer_points_to_redeem', 0);
+        $points_to_redeem = $this->get_session_points_to_redeem();
         if ($points_to_redeem <= 0) {
             return;
         }
@@ -2187,7 +2261,8 @@ class InterSoccer_Referral_Admin_Dashboard {
             $session->set('coach_referral_code', $referral_code);
             $session->set('intersoccer_referral', ['code' => $referral_code, 'event_id' => null, 'coach_event_id' => null, 'set_at' => time()]);
 
-            $eligible_for_discount = $this->customer_is_eligible_for_first_order_discount($current_user_id);
+            $discount_eligibility = $this->first_order_discount_eligibility($current_user_id);
+            $eligible_for_discount = !empty($discount_eligibility['eligible']);
 
             if ($eligible_for_discount) {
                 $status_message = sprintf(
@@ -2195,9 +2270,11 @@ class InterSoccer_Referral_Admin_Dashboard {
                     $coach_name
                 );
             } else {
-                $status_message = sprintf(
-                    __('Referral code saved! Coach %s will still receive credit on this order. First-time discount already used.', 'intersoccer-referral'),
-                    $coach_name
+                $status_message = $this->referral_code_saved_without_discount_message(
+                    $coach_name,
+                    (int) ($discount_eligibility['lookback_months'] ?? 18),
+                    true,
+                    (string) ($discount_eligibility['reason'] ?? '')
                 );
             }
 
@@ -2257,7 +2334,8 @@ class InterSoccer_Referral_Admin_Dashboard {
 
             $session->set('intersoccer_applied_referral_code', $referral_code);
             $session->set('intersoccer_referral', ['code' => $referral_code, 'event_id' => null, 'coach_event_id' => null, 'set_at' => time()]);
-            $eligible_for_discount = $this->customer_is_eligible_for_first_order_discount($current_user_id);
+            $discount_eligibility = $this->first_order_discount_eligibility($current_user_id);
+            $eligible_for_discount = !empty($discount_eligibility['eligible']);
 
             if ($eligible_for_discount) {
                 $status_message = sprintf(
@@ -2266,10 +2344,11 @@ class InterSoccer_Referral_Admin_Dashboard {
                     $referrer_name
                 );
             } else {
-                $status_message = sprintf(
-                    /* translators: %s: referring friend's name */
-                    __('Referral code saved! %s will still earn points on what you pay, after discounts and credits. First-time discount already used.', 'intersoccer-referral'),
-                    $referrer_name
+                $status_message = $this->referral_code_saved_without_discount_message(
+                    $referrer_name,
+                    (int) ($discount_eligibility['lookback_months'] ?? 18),
+                    false,
+                    (string) ($discount_eligibility['reason'] ?? '')
                 );
             }
 

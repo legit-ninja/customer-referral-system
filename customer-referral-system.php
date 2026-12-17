@@ -82,6 +82,7 @@ if (!file_exists(INTERSOCCER_REFERRAL_PATH . 'includes/class-referral-handler.ph
     intersoccer_referral_log('Error: class-referral-handler.php not found at ' . INTERSOCCER_REFERRAL_PATH . 'includes/class-referral-handler.php');
 }
 // Include necessary files
+require_once INTERSOCCER_REFERRAL_PATH . 'includes/class-referral-eligibility.php';
 require_once INTERSOCCER_REFERRAL_PATH . 'includes/class-referral-handler.php';
 require_once INTERSOCCER_REFERRAL_PATH . 'includes/intersoccer-refund-helpers.php';
 require_once INTERSOCCER_REFERRAL_PATH . 'includes/class-commission-manager.php';
@@ -185,6 +186,7 @@ class InterSoccer_Referral_System {
         $this->load_referral_textdomain();
         $this->maybe_upgrade_referral_reward_unique_key();
         $this->maybe_upgrade_referral_credits_order_id();
+        InterSoccer_Referral_Eligibility::maybe_upgrade_max_credits_per_order();
 
         // Initialize core classes
         new InterSoccer_Referral_Handler();
@@ -893,14 +895,12 @@ class InterSoccer_Referral_System {
         add_option('intersoccer_enable_gamification', 1);
         add_option('intersoccer_enable_email_notifications', 1);
         add_option('intersoccer_referral_eligibility_months', 18);
-        add_option('intersoccer_max_credits_per_order', 9999);
+        add_option('intersoccer_max_credits_per_order', 500);
         add_option('intersoccer_passive_mode', true);
 
-        // Upgrade legacy ceiling (pre-unlimited deployments defaulted to 100)
-        $legacy_max = get_option('intersoccer_max_credits_per_order', 9999);
-        if ((int) $legacy_max === 100) {
-            update_option('intersoccer_max_credits_per_order', 9999);
-        }
+        // A saved cap of exactly 9999 is rewritten to 500 once, on plugins_loaded.
+        // That lives in InterSoccer_Referral_Eligibility::maybe_upgrade_max_credits_per_order()
+        // so it runs on upgrade without reactivation, and so any other saved value stays.
     }
 
     /**

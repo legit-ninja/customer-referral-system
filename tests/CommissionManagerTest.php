@@ -1547,12 +1547,17 @@ class CommissionManagerTest extends TestCase {
         update_option('intersoccer_coach_referral_bonus_points', 50);
         update_user_meta($coach_id, 'intersoccer_points_balance', 0);
 
+        $recent = date('Y-m-d H:i:s');
         $first = new WC_Order(501);
         $first->set_customer_id($customer_id);
         $first->set_status('completed');
+        $first->set_date_created($recent);
+        $first->set_date_completed($recent);
         $second = new WC_Order(502);
         $second->set_customer_id($customer_id);
         $second->set_status('completed');
+        $second->set_date_created($recent);
+        $second->set_date_completed($recent);
         $mock_wc_orders_by_id[501] = $first;
         $mock_wc_orders_by_id[502] = $second;
 
@@ -1569,7 +1574,14 @@ class CommissionManagerTest extends TestCase {
                 return [];
             }
             $ids = array_values(array_diff(array_map('intval', $completed_ids), $exclude));
-            return $ids;
+            $orders = [];
+            foreach ($ids as $id) {
+                $order = wc_get_order($id);
+                if (is_object($order)) {
+                    $orders[] = $order;
+                }
+            }
+            return $orders;
         };
 
         $manager = InterSoccer_Commission_Manager::get_instance();
@@ -1622,15 +1634,22 @@ class CommissionManagerTest extends TestCase {
         update_option('intersoccer_coach_referral_bonus_points', 50);
         update_user_meta($coach_id, 'intersoccer_points_balance', 0);
 
+        $recent = date('Y-m-d H:i:s');
         $first = new WC_Order(601);
         $first->set_customer_id($first_customer_id);
         $first->set_status('completed');
+        $first->set_date_created($recent);
+        $first->set_date_completed($recent);
         $later = new WC_Order(602);
         $later->set_customer_id($first_customer_id);
         $later->set_status('completed');
+        $later->set_date_created($recent);
+        $later->set_date_completed($recent);
         $other_first = new WC_Order(701);
         $other_first->set_customer_id($other_customer_id);
         $other_first->set_status('completed');
+        $other_first->set_date_created($recent);
+        $other_first->set_date_completed($recent);
         $mock_wc_orders_by_id[601] = $first;
         $mock_wc_orders_by_id[602] = $later;
         $mock_wc_orders_by_id[701] = $other_first;
@@ -1650,7 +1669,15 @@ class CommissionManagerTest extends TestCase {
                     $ids[] = (int) $completed_id;
                 }
             }
-            return array_values(array_diff($ids, $exclude));
+            $ids = array_values(array_diff($ids, $exclude));
+            $orders = [];
+            foreach ($ids as $id) {
+                $order = wc_get_order($id);
+                if (is_object($order)) {
+                    $orders[] = $order;
+                }
+            }
+            return $orders;
         };
 
         $manager = InterSoccer_Commission_Manager::get_instance();

@@ -2,6 +2,7 @@
 // includes/class-points-manager.php
 
 require_once dirname(__FILE__) . '/intersoccer-refund-helpers.php';
+require_once dirname(__FILE__) . '/class-referral-eligibility.php';
 
 /**
  * Points ledger transaction types (customer-referral-system).
@@ -2593,14 +2594,19 @@ class InterSoccer_Points_Manager {
         }
 
         $user_id = get_current_user_id();
-        $points_to_redeem = WC()->session->get('intersoccer_points_to_redeem', 0);
+        $requested = (int) WC()->session->get('intersoccer_points_to_redeem', 0);
+        $cart_total = (WC()->cart && method_exists(WC()->cart, 'get_total')) ? (float) WC()->cart->get_total('edit') : null;
+        $points_to_redeem = min($requested, $this->get_max_redeemable_points($user_id, $cart_total));
+        if ($points_to_redeem !== $requested) {
+            WC()->session->set('intersoccer_points_to_redeem', $points_to_redeem);
+        }
 
         if ($points_to_redeem <= 0) {
             return;
         }
 
         // Validate redemption limits
-        if (!$this->can_redeem_points($user_id, $points_to_redeem)) {
+        if (!$this->can_redeem_points($user_id, $points_to_redeem, $cart_total)) {
             WC()->session->set('intersoccer_points_to_redeem', 0);
             return;
         }
@@ -2621,7 +2627,11 @@ class InterSoccer_Points_Manager {
         }
 
         $user_id = get_current_user_id();
-        $points_to_redeem = WC()->session->get('intersoccer_points_to_redeem', 0);
+        $requested = (int) WC()->session->get('intersoccer_points_to_redeem', 0);
+        $points_to_redeem = InterSoccer_Referral_Eligibility::clamp_points($requested);
+        if ($points_to_redeem !== $requested && function_exists('WC') && WC()->session) {
+            WC()->session->set('intersoccer_points_to_redeem', $points_to_redeem);
+        }
 
         if ($points_to_redeem <= 0) {
             return;
@@ -2653,13 +2663,21 @@ class InterSoccer_Points_Manager {
      * Process points redemption when order is created
      */
     public function process_points_redemption($order, $data) {
-        $points_to_redeem = WC()->session->get('intersoccer_points_to_redeem', 0);
+        $points_to_redeem = InterSoccer_Referral_Eligibility::clamp_points(WC()->session->get('intersoccer_points_to_redeem', 0));
 
         if ($points_to_redeem <= 0) {
             return;
         }
 
         $user_id = $order->get_customer_id();
+        $balance = max(0, (int) $this->get_points_balance($user_id));
+        if ($points_to_redeem > $balance) {
+            $points_to_redeem = $balance;
+        }
+        if ($points_to_redeem <= 0) {
+            return;
+        }
+
         $discount_amount = $this->calculate_discount_from_points($points_to_redeem);
 
         // Record the redemption
@@ -2971,18 +2989,26 @@ class InterSoccer_Points_Manager {
     /**
      * Check if user can redeem points based on limits
      * 
-     * Updated Phase 0: Removed 100-point limit and CHF 1,000 spent ratio
-     * Now only validates against available balance and cart total
-     * 
+     * Validates the balance, the cart total, and the per-order points cap.
+     *
      * @param int $user_id Customer user ID
      * @param int $points_to_redeem Number of points to redeem
      * @param float $cart_total Optional cart total (if available)
      * @return bool True if redemption is allowed
      */
     public function can_redeem_points($user_id, $points_to_redeem, $cart_total = null) {
+        $points_to_redeem = (int) $points_to_redeem;
+        if ($points_to_redeem < 0) {
+            return false;
+        }
+
         // Check balance
         $current_balance = $this->get_points_balance($user_id);
         if ($points_to_redeem > $current_balance) {
+            return false;
+        }
+
+        if ($points_to_redeem > InterSoccer_Referral_Eligibility::max_credits_per_order()) {
             return false;
         }
 
@@ -2994,7 +3020,6 @@ class InterSoccer_Points_Manager {
             }
         }
 
-        // No other limits - customers can use all available points!
         return true;
     }
 
@@ -3044,24 +3069,23 @@ class InterSoccer_Points_Manager {
     /**
      * Get maximum redeemable points for user
      * 
-     * Updated Phase 0: No longer limited by spending ratio or 100-point cap
-     * Returns full available balance (limited only by cart total at checkout)
-     * 
+     * Balance, cart total, and the per-order points cap. The cap is never
+     * taken from the client.
+     *
      * @param int $user_id Customer user ID
      * @param float $cart_total Optional cart total to calculate against
      * @return int Maximum redeemable points
      */
     public function get_max_redeemable_points($user_id, $cart_total = null) {
-        $current_balance = $this->get_points_balance($user_id);
-        
-        // If cart total provided, limit to that
+        $current_balance = max(0, (int) $this->get_points_balance($user_id));
+        $capped = InterSoccer_Referral_Eligibility::clamp_points($current_balance);
+
         if ($cart_total !== null) {
-            $max_by_cart = intval($cart_total); // 1 point = 1 CHF
-            return min($current_balance, $max_by_cart);
+            $max_by_cart = max(0, (int) $cart_total); // 1 point = 1 CHF
+            return min($capped, $max_by_cart);
         }
-        
-        // Otherwise return full balance (no arbitrary limits)
-        return $current_balance;
+
+        return $capped;
     }
 
     /**
@@ -3077,13 +3101,7 @@ class InterSoccer_Points_Manager {
         $current_balance = $this->get_points_balance($user_id);
         $total_spent = $this->get_customer_total_spent($user_id);
         
-        // Calculate maximum redeemable based on cart total (if provided)
-        if ($cart_total !== null) {
-            $max_by_cart = intval($cart_total);
-            $available_points = min($current_balance, $max_by_cart);
-        } else {
-            $available_points = $current_balance;
-        }
+        $available_points = $this->get_max_redeemable_points($user_id, $cart_total);
 
         return [
             'total_spent' => $total_spent,

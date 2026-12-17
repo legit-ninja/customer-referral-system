@@ -2,6 +2,7 @@
 // includes/class-commission-manager.php
 
 require_once dirname(__FILE__) . '/intersoccer-refund-helpers.php';
+require_once dirname(__FILE__) . '/class-referral-eligibility.php';
 
 /**
  * InterSoccer Commission Manager
@@ -436,48 +437,54 @@ class InterSoccer_Commission_Manager {
                 return;
             }
 
-            // Update referral record with commission details
-            $wpdb->update(
-                $referrals_table,
-                [
-                    'commission_amount' => $commission_data['base_commission'],
-                    'loyalty_bonus' => $commission_data['loyalty_bonus'],
-                    'retention_bonus' => $commission_data['retention_bonus'] + $commission_data['network_bonus'],
-                    'status' => 'completed',
-                    'conversion_date' => current_time('mysql')
-                ],
-                ['id' => $referral->id]
-            );
+            $billing_email = method_exists($order, 'get_billing_email') ? (string) $order->get_billing_email() : '';
+            $eligibility = InterSoccer_Referral_Eligibility::evaluate((int) $customer_id, (int) $order_id, $billing_email);
+            if (empty($eligibility['eligible'])) {
+                do_action('intersoccer_commission_skipped', $order_id, $referral->coach_id, 'outside_eligibility_window');
+            } else {
+                // Update referral record with commission details
+                $wpdb->update(
+                    $referrals_table,
+                    [
+                        'commission_amount' => $commission_data['base_commission'],
+                        'loyalty_bonus' => $commission_data['loyalty_bonus'],
+                        'retention_bonus' => $commission_data['retention_bonus'] + $commission_data['network_bonus'],
+                        'status' => 'completed',
+                        'conversion_date' => current_time('mysql')
+                    ],
+                    ['id' => $referral->id]
+                );
 
-            // Update coach credits (commission earnings)
-            $current_credits = (float) get_user_meta($referral->coach_id, 'intersoccer_credits', true);
-            update_user_meta(
-                $referral->coach_id,
-                'intersoccer_credits',
-                $current_credits + $commission_data['total_amount']
-            );
+                // Update coach credits (commission earnings)
+                $current_credits = (float) get_user_meta($referral->coach_id, 'intersoccer_credits', true);
+                update_user_meta(
+                    $referral->coach_id,
+                    'intersoccer_credits',
+                    $current_credits + $commission_data['total_amount']
+                );
 
-            $this->record_commission_credit(
-                (int) $referral->id,
-                (int) $referral->coach_id,
-                (int) $customer_id,
-                (int) $order_id,
-                (float) $commission_data['total_amount'],
-                'commission',
-                $order,
-                $commission_data
-            );
+                $this->record_commission_credit(
+                    (int) $referral->id,
+                    (int) $referral->coach_id,
+                    (int) $customer_id,
+                    (int) $order_id,
+                    (float) $commission_data['total_amount'],
+                    'commission',
+                    $order,
+                    $commission_data
+                );
 
-            // Log commission payment for audit
-            do_action('intersoccer_commission_paid', $referral->coach_id, $commission_data['total_amount'], $order_id);
+                // Log commission payment for audit
+                do_action('intersoccer_commission_paid', $referral->coach_id, $commission_data['total_amount'], $order_id);
 
-            // Log commission payment (debug mode only)
-            if (defined('WP_DEBUG') && WP_DEBUG) {
-                intersoccer_referral_log("InterSoccer Referral: Commission paid - Coach {$referral->coach_id} earned {$commission_data['total_amount']} CHF for order {$order_id}");
+                // Log commission payment (debug mode only)
+                if (defined('WP_DEBUG') && WP_DEBUG) {
+                    intersoccer_referral_log("InterSoccer Referral: Commission paid - Coach {$referral->coach_id} earned {$commission_data['total_amount']} CHF for order {$order_id}");
+                }
+
+                // Notify coach
+                $this->notify_coach_of_commission($referral->coach_id, $order_id, $commission_data);
             }
-
-            // Notify coach
-            $this->notify_coach_of_commission($referral->coach_id, $order_id, $commission_data);
         }
 
         // Process partnership commissions if applicable
@@ -485,10 +492,11 @@ class InterSoccer_Commission_Manager {
     }
 
     /**
-     * Whether this order is the customer's first completed order.
+     * Whether this order can earn the coach referral-code bonus.
      *
-     * A one-row "newest completed order" query is not a count. Ask whether any
-     * other completed order exists, and treat an empty result as the first order.
+     * The bonus follows the shared eligibility window: no qualifying earlier
+     * order in the last N months. Cancelled, refunded, failed, and pending
+     * orders do not count. Guests are matched by billing email.
      *
      * @param int $customer_id
      * @param int $order_id
@@ -497,19 +505,27 @@ class InterSoccer_Commission_Manager {
     public static function is_customer_first_completed_order($customer_id, $order_id) {
         $customer_id = (int) $customer_id;
         $order_id = (int) $order_id;
-        if ($customer_id <= 0 || $order_id <= 0 || !function_exists('wc_get_orders')) {
+        if ($order_id <= 0 || !function_exists('wc_get_order')) {
             return false;
         }
 
-        $previous_orders = wc_get_orders([
-            'customer' => $customer_id,
-            'status' => ['completed', 'wc-completed'],
-            'exclude' => [$order_id],
-            'limit' => 1,
-            'return' => 'ids',
-        ]);
+        $order = wc_get_order($order_id);
+        if (!is_object($order)) {
+            return false;
+        }
 
-        return empty($previous_orders);
+        if ($customer_id <= 0 && method_exists($order, 'get_customer_id')) {
+            $customer_id = (int) $order->get_customer_id();
+        }
+
+        $billing_email = method_exists($order, 'get_billing_email') ? (string) $order->get_billing_email() : '';
+        if ($customer_id <= 0 && trim($billing_email) === '') {
+            return false;
+        }
+
+        $eligibility = InterSoccer_Referral_Eligibility::evaluate($customer_id, $order_id, $billing_email);
+
+        return !empty($eligibility['eligible']);
     }
 
     /**
@@ -524,8 +540,9 @@ class InterSoccer_Commission_Manager {
             return;
         }
 
-        $customer_id = $order->get_customer_id();
-        if (!$customer_id) {
+        $customer_id = (int) $order->get_customer_id();
+        $billing_email = method_exists($order, 'get_billing_email') ? trim((string) $order->get_billing_email()) : '';
+        if ($customer_id <= 0 && $billing_email === '') {
             return;
         }
 
