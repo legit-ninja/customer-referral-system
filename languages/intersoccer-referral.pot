@@ -564,3 +564,7 @@ msgstr ""
 #: includes/class-admin-dashboard.php
 msgid "Apply"
 msgstr ""
+
+#: includes/class-admin-dashboard.php
+msgid "Applied:"
+msgstr ""

@@ -90,6 +90,9 @@ msgstr "Points à utiliser :"
 msgid "Apply"
 msgstr "Appliquer"
 
+msgid "Applied:"
+msgstr "Appliqué :"
+
 #, php-format
 msgid "You have %s points available"
 msgstr "Vous avez %s points disponibles"

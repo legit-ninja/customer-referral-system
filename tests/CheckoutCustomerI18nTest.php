@@ -39,6 +39,7 @@ class CheckoutCustomerI18nTest extends TestCase {
             'You can redeem at most %d points on one order.',
             'Points to redeem:',
             'Apply',
+            'Applied:',
             'Referral code %s is applied. Your discount appears in the order summary. Points are earned on what you pay, after discounts and credits.',
             'Must be logged in.',
             'Session not available. Please refresh the page.',
@@ -138,10 +139,12 @@ class CheckoutCustomerI18nTest extends TestCase {
         $french = [
             'Points to redeem:' => 'Points à utiliser :',
             'Apply' => 'Appliquer',
+            'Applied:' => 'Appliqué :',
         ];
         $german = [
             'Points to redeem:' => 'Einzulösende Punkte:',
             'Apply' => 'Anwenden',
+            'Applied:' => 'Angewendet:',
         ];
         $locales = [
             'fr' => $french,
