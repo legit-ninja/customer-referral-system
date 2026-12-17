@@ -679,16 +679,24 @@ msgid "Invalid referral code."
 msgstr "Ungültiger Empfehlungscode."
 
 #, php-format
-msgid "Referral code saved! Coach %s will still receive credit on this order. First-time discount already used."
-msgstr "Empfehlungscode gespeichert! Trainer %s erhält für diese Bestellung weiterhin Guthaben. Der Erstkundenrabatt wurde bereits verwendet."
+msgid "Referral code saved. You have ordered within the last %1$d months, so the first-time discount does not apply and coach %2$s does not receive credit on this order."
+msgstr "Empfehlungscode gespeichert. Sie haben innerhalb der letzten %1$d Monate bestellt, daher gilt der Erstkundenrabatt nicht und Trainer %2$s erhält für diese Bestellung kein Guthaben."
 
 #, php-format
 msgid "Referral code applied! You will receive a discount. Your friend %s will earn points on what you pay, after discounts and credits."
 msgstr "Empfehlungscode angewendet! Sie erhalten einen Rabatt. Die Person, die Sie empfohlen hat (%s), verdient Punkte auf den Betrag, den Sie nach Rabatten und Gutschriften bezahlen."
 
 #, php-format
-msgid "Referral code saved! %s will still earn points on what you pay, after discounts and credits. First-time discount already used."
-msgstr "Empfehlungscode gespeichert! Die Person, die Sie empfohlen hat (%s), verdient weiterhin Punkte auf den Betrag, den Sie nach Rabatten und Gutschriften bezahlen. Der Erstkundenrabatt wurde bereits verwendet."
+msgid "Referral code saved. You have ordered within the last %1$d months, so the first-time discount does not apply and %2$s does not earn points on this order."
+msgstr "Empfehlungscode gespeichert. Sie haben innerhalb der letzten %1$d Monate bestellt, daher gilt der Erstkundenrabatt nicht und %2$s verdient für diese Bestellung keine Punkte."
+
+
+msgid "Referral code saved. The first-time discount is not available on this order."
+msgstr "Empfehlungscode gespeichert. Der Erstkundenrabatt ist für diese Bestellung nicht verfügbar."
+
+#, php-format
+msgid "You can redeem at most %d points on one order."
+msgstr "Sie können höchstens %d Punkte für eine Bestellung einlösen."
 
 msgid "Must be logged in."
 msgstr "Sie müssen angemeldet sein."

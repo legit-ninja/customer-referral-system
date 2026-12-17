@@ -636,16 +636,24 @@ msgid "Invalid referral code."
 msgstr "Code de parrainage invalide."
 
 #, php-format
-msgid "Referral code saved! Coach %s will still receive credit on this order. First-time discount already used."
-msgstr "Code de parrainage enregistré ! L'entraîneur %s recevra toujours un crédit pour cette commande. La réduction de première commande a déjà été utilisée."
+msgid "Referral code saved. You have ordered within the last %1$d months, so the first-time discount does not apply and coach %2$s does not receive credit on this order."
+msgstr "Code de parrainage enregistré. Vous avez commandé au cours des %1$d derniers mois, donc la réduction de première commande ne s'applique pas et l'entraîneur %2$s ne reçoit pas de crédit pour cette commande."
 
 #, php-format
 msgid "Referral code applied! You will receive a discount. Your friend %s will earn points on what you pay, after discounts and credits."
 msgstr "Code de parrainage appliqué ! Vous recevrez une réduction. La personne qui vous a parrainé·e (%s) gagnera des points sur ce que vous payez, après les réductions et les crédits."
 
 #, php-format
-msgid "Referral code saved! %s will still earn points on what you pay, after discounts and credits. First-time discount already used."
-msgstr "Code de parrainage enregistré ! La personne qui vous a parrainé·e (%s) gagnera toujours des points sur ce que vous payez, après les réductions et les crédits. La réduction de première commande a déjà été utilisée."
+msgid "Referral code saved. You have ordered within the last %1$d months, so the first-time discount does not apply and %2$s does not earn points on this order."
+msgstr "Code de parrainage enregistré. Vous avez commandé au cours des %1$d derniers mois, donc la réduction de première commande ne s'applique pas et %2$s ne gagne pas de points pour cette commande."
+
+
+msgid "Referral code saved. The first-time discount is not available on this order."
+msgstr "Code de parrainage enregistré. La réduction de première commande n'est pas disponible pour cette commande."
+
+#, php-format
+msgid "You can redeem at most %d points on one order."
+msgstr "Vous pouvez utiliser au maximum %d points pour une commande."
 
 msgid "Must be logged in."
 msgstr "Vous devez être connecté."

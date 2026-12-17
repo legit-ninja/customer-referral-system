@@ -499,7 +499,7 @@ msgid "Invalid referral code."
 msgstr ""
 
 #, php-format
-msgid "Referral code saved! Coach %s will still receive credit on this order. First-time discount already used."
+msgid "Referral code saved. You have ordered within the last %1$d months, so the first-time discount does not apply and coach %2$s does not receive credit on this order."
 msgstr ""
 
 #, php-format
@@ -507,7 +507,15 @@ msgid "Referral code applied! You will receive a discount. Your friend %s will e
 msgstr ""
 
 #, php-format
-msgid "Referral code saved! %s will still earn points on what you pay, after discounts and credits. First-time discount already used."
+msgid "Referral code saved. You have ordered within the last %1$d months, so the first-time discount does not apply and %2$s does not earn points on this order."
+msgstr ""
+
+
+msgid "Referral code saved. The first-time discount is not available on this order."
+msgstr ""
+
+#, php-format
+msgid "You can redeem at most %d points on one order."
 msgstr ""
 
 msgid "Must be logged in."
