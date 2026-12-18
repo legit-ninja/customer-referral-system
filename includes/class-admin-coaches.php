@@ -606,15 +606,14 @@ class InterSoccer_Admin_Coaches {
 
     /**
      * Get coach total commission
+     *
+     * Uses the same amount for each referral as the referral payout report, so coach
+     * referrals that have a commission record but no credit row are included.
      */
     private function get_coach_total_commission($coach_id) {
-        global $wpdb;
-        return $wpdb->get_var($wpdb->prepare("
-            SELECT COALESCE(SUM(rc.credit_amount), 0)
-            FROM {$wpdb->prefix}intersoccer_referral_credits rc
-            INNER JOIN {$wpdb->prefix}intersoccer_referrals r ON rc.referral_id = r.id
-            WHERE r.coach_id = %d
-        ", $coach_id));
+        // Count each referral once: commission record, then credit row, then referral amount,
+        // less refund reversals. Older coach referrals have no credit row.
+        return InterSoccer_Coach_Commission_Totals::get_coach_total($coach_id);
     }
 
     /**
