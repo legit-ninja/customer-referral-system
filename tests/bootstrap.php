@@ -290,6 +290,18 @@ if (!function_exists('esc_attr')) {
     }
 }
 
+if (!function_exists('esc_html__')) {
+    function esc_html__($text, $domain = 'default') {
+        return esc_html(__($text, $domain));
+    }
+}
+
+if (!function_exists('esc_attr__')) {
+    function esc_attr__($text, $domain = 'default') {
+        return esc_attr(__($text, $domain));
+    }
+}
+
 if (!function_exists('esc_url')) {
     function esc_url($url) {
         return filter_var($url, FILTER_SANITIZE_URL) ?: '';
@@ -1053,6 +1065,7 @@ if (!class_exists('WC_Order')) {
         private $total_refunded = 0.0;
         private $date_paid = null;
         private $date_completed = null;
+        private $billing_email = 'test@example.com';
 
         public function __construct($id = 0) {
             $this->id = (int) $id;
@@ -1270,7 +1283,11 @@ if (!class_exists('WC_Order')) {
         }
 
         public function get_billing_email() {
-            return 'test@example.com';
+            return $this->billing_email;
+        }
+
+        public function set_billing_email($email) {
+            $this->billing_email = (string) $email;
         }
 
         public function get_currency() {
@@ -2556,6 +2573,9 @@ if (!function_exists('is_admin')) {
 
 if (!function_exists('is_checkout')) {
     function is_checkout() {
+        if (array_key_exists('mock_is_checkout', $GLOBALS)) {
+            return (bool) $GLOBALS['mock_is_checkout'];
+        }
         return true;
     }
 }
@@ -2824,7 +2844,13 @@ if (!function_exists('wc_get_orders')) {
 
 if (!function_exists('wc_add_notice')) {
     function wc_add_notice($message, $type = 'success') {
-        // Mock notice addition
+        if (!isset($GLOBALS['mock_wc_notices']) || !is_array($GLOBALS['mock_wc_notices'])) {
+            $GLOBALS['mock_wc_notices'] = [];
+        }
+        $GLOBALS['mock_wc_notices'][] = [
+            'message' => (string) $message,
+            'type' => (string) $type,
+        ];
     }
 }
 

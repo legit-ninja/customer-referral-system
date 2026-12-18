@@ -138,45 +138,64 @@
         }
 
         /**
-         * Apply points amount and show confirmation
-         * TC-REDEEM-02: discount confirmation in order summary
-         * Uses .applied-amount / .applied-text selectors (existing from main)
-         * Uses classes for visibility (Lane pattern-lock: prefer classes over inline)
+         * Lowest of the page-load balance and the input max.
+         * PHP sets max to min(balance, floor(cart cap), per-order cap).
+         * Read the attribute: jQuery .data() does not see the HTML max,
+         * and updated_checkout replaces the input.
+         */
+        function clampRedeemAmount(rawAmount, $input) {
+            let amount = parseInt(rawAmount, 10) || 0;
+            if (amount < 0) {
+                amount = 0;
+            }
+
+            const availablePoints = parseInt(config.available_points, 10) || 0;
+            if (amount > availablePoints) {
+                amount = availablePoints;
+            }
+
+            const fieldMax = parseInt($input.attr('max'), 10);
+            if (!isNaN(fieldMax) && fieldMax >= 0 && amount > fieldMax) {
+                amount = fieldMax;
+            }
+
+            return amount;
+        }
+
+        function paintAppliedPoints($input, $confirmation, $confirmationText, amount) {
+            const creditRaw = parseFloat($input.attr('data-credit-value'));
+            const creditValue = (!isNaN(creditRaw) && creditRaw > 0) ? creditRaw : 1.00;
+            const discountAmount = (amount * creditValue).toFixed(2);
+
+            $input.val(amount);
+
+            // TC-REDEEM-02: .applied-amount + .applied-text
+            // Muted label ("Applied:") stays separate; only the amount is in .applied-text
+            if (amount > 0) {
+                $confirmationText.text(amount + ' pts = CHF ' + discountAmount);
+                $confirmation
+                    .removeClass('applied-amount--hidden')
+                    .addClass('applied-amount--visible');
+            } else {
+                $confirmation
+                    .removeClass('applied-amount--visible')
+                    .addClass('applied-amount--hidden');
+            }
+        }
+
+        /**
+         * Apply a typed points amount and show the confirmation.
+         * TC-REDEEM-02: .applied-amount / .applied-text (classes, not inline styles)
          * AJAX: action=update_points_session
          */
         function applyPointsAmount(pointsAmount) {
             const $liveInput = $('#intersoccer_points_to_redeem');
             const $liveConfirmation = $('.intersoccer-points-redemption .applied-amount');
             const $liveConfirmationText = $('.intersoccer-points-redemption .applied-text');
-            const availablePoints = parseInt(config.available_points, 10) || 0;
-            let amount = parseInt(pointsAmount, 10) || 0;
-
-            // Clamp to valid range
-            if (amount < 0) amount = 0;
-            if (amount > availablePoints) amount = availablePoints;
-
-            // Get credit value (CHF per point) from input data attribute or default to 1.00
-            const creditValue = parseFloat($liveInput.data('credit-value')) || 1.00;
-            const discountAmount = (amount * creditValue).toFixed(2);
+            const amount = clampRedeemAmount(pointsAmount, $liveInput);
             const seq = ++pointsApplySeq;
 
-            // Update input value
-            $liveInput.val(amount);
-
-            // Update confirmation display (TC-REDEEM-02)
-            // Uses .applied-amount + .applied-text (existing selectors)
-            // Lane pattern: muted label ("Applied:") + strong/green amount only
-            if (amount > 0) {
-                // Only the amount goes in .applied-text (green); label is separate muted element
-                $liveConfirmationText.text(amount + ' pts = CHF ' + discountAmount);
-                $liveConfirmation
-                    .removeClass('applied-amount--hidden')
-                    .addClass('applied-amount--visible');
-            } else {
-                $liveConfirmation
-                    .removeClass('applied-amount--visible')
-                    .addClass('applied-amount--hidden');
-            }
+            paintAppliedPoints($liveInput, $liveConfirmation, $liveConfirmationText, amount);
 
             // Send to server to update session (AJAX: action=update_points_session)
             $.ajax({
@@ -191,11 +210,25 @@
                 if (seq !== pointsApplySeq) {
                     return;
                 }
-                if (response && response.success) {
-                    // Trigger WooCommerce checkout update to show discount in order summary
-                    // Fee shows as "Referral Credits Discount" via apply_points_discount_as_fee
-                    $(document.body).trigger('update_checkout');
+                if (!response || !response.success) {
+                    return;
                 }
+
+                // The server clamps again (balance, cart, per-order cap) and returns
+                // the value it stored. Paint that so the confirmation matches the fee
+                // even when the cart changed after this input was rendered.
+                const stored = response.data ? parseInt(response.data.points_to_redeem, 10) : NaN;
+                if (!isNaN(stored)) {
+                    paintAppliedPoints(
+                        $('#intersoccer_points_to_redeem'),
+                        $('.intersoccer-points-redemption .applied-amount'),
+                        $('.intersoccer-points-redemption .applied-text'),
+                        stored < 0 ? 0 : stored
+                    );
+                }
+
+                // Fee shows as "Referral Credits Discount" via apply_points_discount_as_fee
+                $(document.body).trigger('update_checkout');
             });
         }
 

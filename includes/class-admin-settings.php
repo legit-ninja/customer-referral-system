@@ -84,7 +84,7 @@ class InterSoccer_Admin_Settings {
         $percentage_rate   = (float) get_option('intersoccer_points_percentage_rate', 0);
         $eligibility_months = (int) get_option('intersoccer_referral_eligibility_months', 18);
         $credit_value      = (float) get_option('intersoccer_credit_value', 1);
-        $max_credits       = (int) get_option('intersoccer_max_credits_per_order', 9999);
+        $max_credits       = (int) get_option('intersoccer_max_credits_per_order', 500);
         
         // Get current tab from URL or default to 'general'
         $current_tab = isset($_GET['tab']) ? sanitize_text_field($_GET['tab']) : 'general';
@@ -173,15 +173,11 @@ class InterSoccer_Admin_Settings {
                         <strong><?php esc_html_e('Max Redemption:', 'intersoccer-referral'); ?></strong>
                         <span>
                             <?php
-                            if ($max_credits >= 9999) {
-                                esc_html_e('Unlimited (order total caps)', 'intersoccer-referral');
-                            } else {
-                                printf(
-                                    /* translators: %d is a points amount */
-                                    esc_html__('%d pts/order', 'intersoccer-referral'),
-                                    $max_credits
-                                );
-                            }
+                            printf(
+                                /* translators: %d is a points amount */
+                                esc_html__('%d pts/order', 'intersoccer-referral'),
+                                $max_credits
+                            );
                             ?>
                         </span>
                     </div>
@@ -277,7 +273,7 @@ class InterSoccer_Admin_Settings {
                                        max="60"
                                        step="1">
                                 <p class="description">
-                                    <?php esc_html_e('We treat a customer as “new” if they have no completed orders during this period. This controls first-time discounts and the Eligibility column. Set to 0 to disable.', 'intersoccer-referral'); ?>
+                                    <?php esc_html_e('A customer is eligible for referral rewards when they have no completed, processing, or on-hold order in this window. Pending, cancelled, refunded, and failed orders do not count. An order exactly this many months ago is still inside the window. This controls referral rewards, coach commission, the coach referral bonus, and the first-time discount. Set to 0 to disable.', 'intersoccer-referral'); ?>
                                 </p>
                             </td>
                         </tr>
@@ -3559,7 +3555,7 @@ class InterSoccer_Admin_Settings {
 
         register_setting('intersoccer_settings', 'intersoccer_max_credits_per_order', [
             'type' => 'number',
-            'default' => '9999',
+            'default' => '500',
             'sanitize_callback' => 'intval'
         ]);
 

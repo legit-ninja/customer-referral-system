@@ -400,9 +400,9 @@ class CheckoutPointsRedemptionTest extends TestCase {
             ->with($customer_id)
             ->willReturn($available_points);
 
-        // Max redeemable should be identical to cart total (not capped at 100)
+        // 270 is under the 500-point per-order cap, so the cart is still fully covered.
         $points_to_redeem = $points_manager->get_max_redeemable_points($customer_id, $cart_total);
-        $this->assertEquals(270, $points_to_redeem, 'Customer should be able to cover full cart total');
+        $this->assertEquals(270, $points_to_redeem, 'Customer should be able to cover a cart under the per-order cap');
         $this->assertGreaterThan(100, $points_to_redeem, 'Regression guard: ensure old 100-point cap is not reintroduced');
 
         // Validate redemption checks succeed for the full amount
@@ -422,9 +422,18 @@ class CheckoutPointsRedemptionTest extends TestCase {
         $remaining_balance = $available_points - $points_to_redeem;
         $this->assertEquals(80, $remaining_balance, 'Customer should retain leftover points after full coverage');
 
-        // Sanity check: plugin default max-per-order remains effectively unlimited (>= cart total)
-        $max_setting = get_option('intersoccer_max_credits_per_order', 9999);
-        $this->assertGreaterThanOrEqual($cart_total, $max_setting, 'Settings default must allow full cart coverage');
+        require_once dirname(__DIR__) . '/includes/class-referral-eligibility.php';
+        delete_option('intersoccer_max_credits_per_order');
+        $this->assertSame(500, InterSoccer_Referral_Eligibility::max_credits_per_order());
+
+        $high_balance = $this
+            ->getMockBuilder(InterSoccer_Points_Manager::class)
+            ->onlyMethods(['get_points_balance'])
+            ->getMock();
+        $high_balance->method('get_points_balance')->with($customer_id)->willReturn(2000);
+        $this->assertSame(500, $high_balance->get_max_redeemable_points($customer_id, 2000.0));
+        $this->assertFalse($high_balance->can_redeem_points($customer_id, 501, 2000.0));
+        $this->assertTrue($high_balance->can_redeem_points($customer_id, 500, 2000.0));
     }
 
     /**

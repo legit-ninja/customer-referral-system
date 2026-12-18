@@ -37,12 +37,16 @@ class CheckoutReferralDiscountTest extends TestCase {
         $reflection = new ReflectionClass(InterSoccer_Referral_Admin_Dashboard::class);
         $this->dashboard = $reflection->newInstanceWithoutConstructor();
 
-        global $mock_session, $mock_user_meta, $mock_users, $mock_current_user_id, $mock_orders;
+        global $mock_session, $mock_user_meta, $mock_users, $mock_current_user_id, $mock_orders, $mock_wc_get_orders;
         $mock_session = [];
         $mock_user_meta = [];
         $mock_users = [];
         $mock_current_user_id = 501;
         $mock_orders = [];
+        $mock_wc_get_orders = function () {
+            global $mock_orders;
+            return is_array($mock_orders) ? $mock_orders : [];
+        };
 
         $coach = (object) [
             'ID' => 902,
@@ -74,11 +78,12 @@ class CheckoutReferralDiscountTest extends TestCase {
     }
 
     protected function tearDown(): void {
-        global $mock_session, $mock_user_meta, $mock_users, $mock_orders;
+        global $mock_session, $mock_user_meta, $mock_users, $mock_orders, $mock_wc_get_orders;
         $mock_session = [];
         $mock_user_meta = [];
         $mock_users = [];
         $mock_orders = [];
+        $mock_wc_get_orders = null;
         WC()->cart = null;
     }
 
@@ -135,8 +140,14 @@ class CheckoutReferralDiscountTest extends TestCase {
     }
 
     public function testCoachReferralDiscountNotAppliedAfterFirstOrder() {
-        global $mock_orders;
-        $mock_orders = [1234]; // simulate existing completed order
+        global $mock_orders, $mock_wc_orders_by_id;
+        $prior = new WC_Order(1234);
+        $prior->set_id(1234);
+        $prior->set_customer_id(501);
+        $prior->set_status('completed');
+        $prior->set_date_created(date('Y-m-d H:i:s'));
+        $mock_orders = [$prior];
+        $mock_wc_orders_by_id = [];
 
         $result = $this->invokeApplyInternal('COACHSWIFT', [
             'recalculate' => true,
@@ -145,7 +156,8 @@ class CheckoutReferralDiscountTest extends TestCase {
 
         $this->assertTrue($result['success']);
         $this->assertSame(0, $result['discount_amount']);
-        $this->assertStringContainsString('First-time discount already used', $result['message']);
+        $this->assertStringContainsString('does not receive credit', $result['message']);
+        $this->assertStringNotContainsString('will still receive credit', $result['message']);
 
         // Ensure no coach discount fee is added when calculating totals
         WC()->cart->fees = [];
@@ -184,14 +196,20 @@ class CheckoutReferralDiscountTest extends TestCase {
         $this->dashboard->maybe_consume_first_order_discount(2001, 'pending', 'processing', $order);
         $this->assertSame(1, (int) get_user_meta(501, 'intersoccer_first_order_discount_consumed', true));
 
-        // After consumption, applying a coach code should not provide the first-time discount again
+        // The successful order is a qualifying earlier order, so the window blocks
+        // another first-time discount. The consumed flag is recorded, not the lock.
+        $order->set_status('processing');
+        $order->set_date_created(date('Y-m-d H:i:s'));
+        $mock_orders = [$order];
+
         $result2 = $this->invokeApplyInternal('COACHSWIFT', [
             'recalculate' => false,
             'context' => 'test'
         ]);
         $this->assertTrue($result2['success']);
         $this->assertSame(0, $result2['discount_amount']);
-        $this->assertStringContainsString('First-time discount already used', $result2['message']);
+        $this->assertStringContainsString('does not receive credit', $result2['message']);
+        $this->assertStringNotContainsString('will still receive credit', $result2['message']);
     }
 
     public function testDiscountCanRetryIfPriorDiscountedOrderNeverBecomesSuccessful() {

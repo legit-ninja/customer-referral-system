@@ -1,6 +1,8 @@
 <?php
 // includes/class-referral-handler.php
 
+require_once dirname(__FILE__) . '/class-referral-eligibility.php';
+
 class InterSoccer_Referral_Handler {
 
     public function __construct() {
@@ -1055,95 +1057,23 @@ class InterSoccer_Referral_Handler {
      * @return array{eligible:bool,reason:string,lookback_months:int,last_order_id:?int,last_order_date:?string,months_since_last:?int,evaluated_at:string}
      */
     private function evaluate_referral_eligibility($customer_id, $current_order_id) {
-        $lookback_months = intval(get_option('intersoccer_referral_eligibility_months', 18));
-        if ($lookback_months < 0) {
-            $lookback_months = 0;
-        }
+        $billing_email = '';
+        $customer_id = (int) $customer_id;
+        $current_order_id = (int) $current_order_id;
 
-        $result = [
-            'eligible' => true,
-            'reason' => 'no_history',
-            'lookback_months' => $lookback_months,
-            'last_order_id' => null,
-            'last_order_date' => null,
-            'months_since_last' => null,
-            'evaluated_at' => current_time('mysql'),
-        ];
-
-        if ($customer_id <= 0) {
-            $result['reason'] = 'guest_checkout';
-            return $result;
-        }
-
-        $eligible_statuses = apply_filters(
-            'intersoccer_referral_eligibility_statuses',
-            ['wc-completed', 'completed', 'wc-processing', 'processing', 'wc-on-hold', 'on-hold']
-        );
-
-        $eligible_statuses = array_unique(array_filter((array) $eligible_statuses));
-        if (empty($eligible_statuses)) {
-            $eligible_statuses = ['wc-completed', 'completed'];
-        }
-
-        $query_args = [
-            'customer' => $customer_id,
-            'status' => $eligible_statuses,
-            'orderby' => 'date',
-            'order' => 'DESC',
-            'limit' => 1,
-        ];
-
-        if (!empty($current_order_id)) {
-            $query_args['exclude'] = [$current_order_id];
-        }
-
-        $previous_orders = wc_get_orders($query_args);
-
-        if (empty($previous_orders)) {
-            if ($lookback_months === 0) {
-                $result['reason'] = 'rule_disabled';
-            }
-            return $result;
-        }
-
-        /** @var WC_Order $last_order */
-        $last_order = $previous_orders[0];
-        $result['last_order_id'] = $last_order->get_id();
-
-        $last_completed = $last_order->get_date_completed();
-        if (!$last_completed) {
-            $last_completed = $last_order->get_date_created();
-        }
-
-        if ($last_completed instanceof WC_DateTime) {
-            $result['last_order_date'] = $last_completed->date_i18n('Y-m-d H:i:s');
-
-            $timezone = wp_timezone();
-            $now = new \DateTimeImmutable('now', $timezone);
-            $last_datetime = (new \DateTimeImmutable('@' . $last_completed->getTimestamp()))->setTimezone($timezone);
-            $diff = $last_datetime->diff($now);
-            $result['months_since_last'] = ($diff->y * 12) + $diff->m;
-
-            if ($lookback_months === 0) {
-                $result['reason'] = 'rule_disabled';
-                return $result;
-            }
-
-            $cutoff = $now->sub(new \DateInterval('P' . $lookback_months . 'M'));
-
-            if ($last_datetime >= $cutoff) {
-                $result['eligible'] = false;
-                $result['reason'] = 'recent_purchase';
-            } else {
-                $result['reason'] = 'dormant_customer';
-            }
-        } else {
-            if ($lookback_months === 0) {
-                $result['reason'] = 'rule_disabled';
+        if ($current_order_id > 0 && function_exists('wc_get_order')) {
+            $order = wc_get_order($current_order_id);
+            if (is_object($order)) {
+                if ($customer_id <= 0 && method_exists($order, 'get_customer_id')) {
+                    $customer_id = (int) $order->get_customer_id();
+                }
+                if (method_exists($order, 'get_billing_email')) {
+                    $billing_email = (string) $order->get_billing_email();
+                }
             }
         }
 
-        return $result;
+        return InterSoccer_Referral_Eligibility::evaluate($customer_id, $current_order_id, $billing_email);
     }
 
     /**
