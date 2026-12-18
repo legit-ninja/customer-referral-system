@@ -1072,16 +1072,22 @@ class InterSoccer_Admin_Dashboard_Main {
     private function get_top_coaches($limit = 5) {
         global $wpdb;
 
+        $net_commission_sql = InterSoccer_Coach_Commission_Totals::referral_net_commission_sql('r', 'cc');
+
         return $wpdb->get_results($wpdb->prepare("
             SELECT
                 c.ID as coach_id,
                 c.display_name,
                 COUNT(DISTINCT r.id) as referral_count,
-                COALESCE(SUM(rc.credit_amount), 0) as total_commission,
-                COALESCE(SUM(CASE WHEN rc.credit_type = 'partnership' THEN rc.credit_amount ELSE 0 END), 0) as partnership_earnings
+                COALESCE(SUM({$net_commission_sql}), 0) as total_commission,
+                COALESCE(SUM((
+                    SELECT SUM(pc.credit_amount)
+                    FROM {$wpdb->prefix}intersoccer_referral_credits pc
+                    WHERE pc.referral_id = r.id AND pc.credit_type = 'partnership'
+                )), 0) as partnership_earnings
             FROM {$wpdb->users} c
             INNER JOIN {$wpdb->prefix}intersoccer_referrals r ON c.ID = r.coach_id
-            LEFT JOIN {$wpdb->prefix}intersoccer_referral_credits rc ON r.id = rc.referral_id
+            LEFT JOIN {$wpdb->prefix}intersoccer_coach_commissions cc ON cc.order_id = r.order_id AND cc.coach_id = r.coach_id
             GROUP BY c.ID, c.display_name
             ORDER BY total_commission DESC
             LIMIT %d

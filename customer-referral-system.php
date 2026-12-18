@@ -88,6 +88,7 @@ require_once INTERSOCCER_REFERRAL_PATH . 'includes/intersoccer-refund-helpers.ph
 require_once INTERSOCCER_REFERRAL_PATH . 'includes/class-commission-manager.php';
 require_once INTERSOCCER_REFERRAL_PATH . 'includes/class-dashboard.php';
 // Include modular admin dashboard classes
+require_once INTERSOCCER_REFERRAL_PATH . 'includes/class-coach-commission-totals.php';
 require_once INTERSOCCER_REFERRAL_PATH . 'includes/class-admin-dashboard-main.php';
 require_once INTERSOCCER_REFERRAL_PATH . 'includes/class-admin-coaches.php';
 require_once INTERSOCCER_REFERRAL_PATH . 'includes/class-admin-referrals.php';
